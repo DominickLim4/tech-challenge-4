@@ -1,0 +1,93 @@
+import React, { useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useForm, Controller } from 'react-hook-form';
+import { yupResolver } from '@hookform/resolvers/yup';
+import * as yup from 'yup';
+import { createStudent } from '../../../api/students';
+import { useSnackbar } from '../../../context/SnackbarContext';
+import { TopBar } from '../../../components/TopBar';
+import { FormInput } from '../../../components/FormInput';
+import { AppButton } from '../../../components/AppButton';
+import { Avatar } from '../../../components/Avatar';
+import { colors, spacing } from '../../../theme';
+import type { AdminStackParamList } from '../../../navigation/AdminStack';
+
+type Nav = NativeStackNavigationProp<AdminStackParamList, 'StudentCreate'>;
+
+const schema = yup.object({
+  name:     yup.string().min(3, 'Mínimo de 3 caracteres').required('Campo obrigatório'),
+  email:    yup.string().email('E-mail inválido').required('Campo obrigatório'),
+  password: yup.string().min(6, 'Mínimo de 6 caracteres').required('Campo obrigatório'),
+  grade:    yup.string(),
+});
+
+export function StudentCreateScreen() {
+  const navigation = useNavigation<Nav>();
+  const { showSnack } = useSnackbar();
+  const [saving, setSaving] = useState(false);
+
+  const { control, handleSubmit, watch, formState: { errors } } = useForm({
+    resolver: yupResolver(schema),
+    defaultValues: { name: '', email: '', password: '', grade: '' },
+  });
+  const watchedName = watch('name');
+
+  const onSubmit = async (values: { name: string; email: string; password: string; grade?: string }) => {
+    setSaving(true);
+    try {
+      await createStudent(values);
+      navigation.goBack();
+      showSnack('Aluno cadastrado');
+    } catch {
+      showSnack('Erro ao cadastrar. Tente novamente.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const SaveBtn = (
+    <AppButton title="Salvar" onPress={handleSubmit(onSubmit)} loading={saving}
+      style={{ paddingVertical: 8, paddingHorizontal: 16, marginRight: 8 }} />
+  );
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <TopBar title="Novo aluno" onBack={navigation.goBack} right={SaveBtn} />
+        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+          <View style={styles.avatarPreview}>
+            <Avatar name={watchedName || 'A'} size={64} />
+          </View>
+          <Controller control={control} name="name" render={({ field }) => (
+            <FormInput label="Nome completo" value={field.value} onChangeText={field.onChange}
+              placeholder="Ex: João Santos" error={errors.name?.message} />
+          )} />
+          <Controller control={control} name="email" render={({ field }) => (
+            <FormInput label="E-mail" value={field.value} onChangeText={field.onChange}
+              keyboardType="email-address" placeholder="aluno@escola.edu.br" error={errors.email?.message} />
+          )} />
+          <Controller control={control} name="password" render={({ field }) => (
+            <FormInput label="Senha" value={field.value} onChangeText={field.onChange}
+              secureTextEntry placeholder="Mínimo de 6 caracteres" error={errors.password?.message} />
+          )} />
+          <Controller control={control} name="grade" render={({ field }) => (
+            <FormInput label="Turma" value={field.value ?? ''} onChangeText={field.onChange}
+              placeholder="Ex: 2º A" optional />
+          )} />
+          <View style={styles.actions}>
+            <AppButton title="Cancelar" onPress={navigation.goBack} variant="outline" style={{ flex: 1 }} disabled={saving} />
+            <AppButton title="Salvar" onPress={handleSubmit(onSubmit)} loading={saving} style={{ flex: 1 }} />
+          </View>
+        </ScrollView>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  form: { padding: spacing.md, gap: spacing.md, paddingBottom: 60 },
+  avatarPreview: { alignItems: 'center', paddingVertical: 8 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 8 },
+});
